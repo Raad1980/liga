@@ -1,5 +1,5 @@
 const admin=require('firebase-admin');
-admin.initializeApp({credential:admin.credential.cert(JSON.parse(process.env.FIREBASE_KEY))});
+admin.initializeApp({credential:admin.credential.cert(JSON.parse(Buffer.from(process.env.FIREBASE_KEY.trim(),'base64').toString()))});
 const db=admin.firestore();
 const AR={'Real Madrid':'ريال مدريد','Barcelona':'برشلونة','Atlético':'أتلتيكو مدريد','Athletic':'أتلتيك بلباو','Sociedad':'ريال سوسيداد','Betis':'ريال بيتيس','Villarreal':'فياريال','Valencia':'فالنسيا','Sevilla':'إشبيلية','Celta':'سيلتا فيغو','Osasuna':'أوساسونا','Getafe':'خيتافي','Rayo':'رايو فاليكانو','Alavés':'ألافيس','Espanyol':'إسبانيول','Mallorca':'ريال مايوركا','Girona':'جيرونا','Levante':'ليفانتي','Elche':'إلتشي','Oviedo':'ريال أوفييدو','Santander':'راسينغ سانتاندير','Deportivo La':'ديبورتيفو لاكورونيا','Málaga':'مالقة'};
 const ar=t=>AR[Object.keys(AR).find(k=>t.name.includes(k))]||t.shortName;
