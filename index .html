@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>توقعات الليغا</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3ef;--card:#fff;--ink:#10231a;--pitch:#0b6b45;--gold:#f2b705;--line:#cfdcd3}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1912;--card:#14261c;--ink:#e8f2ec;--line:#2c4436}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,sans-serif}
+header{background:var(--pitch);color:#fff;padding:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+main{max-width:640px;margin:auto;padding:12px}
+section{background:var(--card);border-radius:12px;padding:14px;margin-bottom:12px}
+input,button,select{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
+button{background:var(--gold);color:#10231a;border:0;font-weight:700;cursor:pointer}
+.w{display:block;width:100%;margin:6px 0}
+.m{display:grid;grid-template-columns:1fr 46px 12px 46px 1fr;gap:4px;align-items:center;text-align:center;border-bottom:1px solid var(--line);padding:8px 0}
+.m input{text-align:center;padding:8px 0}
+.t img,.t i{width:34px;height:34px;border-radius:50%;object-fit:contain;display:block;margin:auto}
+.t i{background:var(--pitch);color:#fff;font-style:normal;line-height:34px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:right}
+</style></head><body>
+<header><b>⚽ توقعات الليغا</b><span id="me"></span></header>
+<main id="app">جارٍ التحميل…</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// ضع هنا إعدادات مشروعك من Firebase، وبريد المدير
+const CONFIG={apiKey:"AIzaSyDdBmiDARjdXuioy9UywPCyXeoilPr_Sv0",authDomain:"ligapredict27.firebaseapp.com",projectId:"ligapredict27",appId:"1:912927885540:web:c782366f8d13cbabeb04f1"};
+const ADMIN="r3dkareem@gmail.com";
+
+firebase.initializeApp(CONFIG);
+const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldValue;
+auth.languageCode='ar';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const run=f=>f().catch(e=>alert('تعذّر التنفيذ: '+e.message));
+let U,me,rounds=[],users=[],mine=[],stop=[],isAdmin;
+const cur=()=>rounds[0];
+const open=r=>r&&!r.done&&Date.now()<r.close.toMillis();
+
+auth.onAuthStateChanged(u=>run(async()=>{
+ stop.forEach(f=>f());stop=[];all=[];watched=null;shown='';U=u;me=null;$('me').textContent='';
+ if(!u)return login();
+ if(!u.emailVerified){$('app').innerHTML=`<section><p>أرسلنا رابط تأكيد إلى ${esc(u.email)}. افتحه ثم اضغط الزر. (تحقق من البريد المزعج)</p><button onclick="verified()">أكدت بريدي</button> <button onclick="auth.signOut()">خروج</button></section>`;return}
+ isAdmin=u.email===ADMIN;
+ const ref=db.doc('users/'+u.uid);
+ if(!(await ref.get()).exists)await ref.set({name:u.displayName||'لاعب',coins:27,blocked:false,last:''});
+ stop.push(
+  db.collection('users').onSnapshot(s=>{users=s.docs.map(d=>({id:d.id,...d.data()}));me=users.find(x=>x.id===u.uid);render()}),
+  db.collection('rounds').orderBy('n','desc').onSnapshot(s=>{rounds=s.docs.map(d=>d.data());loadMine()}));
+}));
+async function verified(){await auth.currentUser.reload();await auth.currentUser.getIdToken(true);location.reload()}
+function login(){$('app').innerHTML=`<section><h2>ادخل إلى المسابقة</h2>
+<input class="w" id="nm" placeholder="اسم اللاعب (للتسجيل الجديد)" maxlength="20">
+<input class="w" id="em" type="email" placeholder="البريد الإلكتروني">
+<input class="w" id="pw" type="password" placeholder="كلمة المرور (6 أحرف على الأقل)">
+<button class="w" onclick="signIn()">تسجيل الدخول</button>
+<button class="w" onclick="signUp()">حساب جديد واحصل على 27 عملة</button>
+<button class="w" onclick="reset()">نسيت كلمة المرور</button></section>`}
+const signIn=()=>run(()=>auth.signInWithEmailAndPassword($('em').value,$('pw').value));
+const reset=()=>run(async()=>{await auth.sendPasswordResetEmail($('em').value);alert('تم إرسال الرابط')});
+const signUp=()=>run(async()=>{const n=$('nm').value.trim();if(!n)return alert('اكتب اسمك');
+ const {user}=await auth.createUserWithEmailAndPassword($('em').value,$('pw').value);
+ await user.updateProfile({displayName:n});await user.sendEmailVerification()});
+
+async function loadMine(){const r=cur();mine=r?(await db.collection('entries').where('uid','==',U.uid).where('round','==',r.n).get()).docs.map(d=>d.data()):[];render(true)}
+const team=(n,l)=>`<div class="t">${l?`<img src="${esc(l)}" alt="">`:`<i>${esc(n[0])}</i>`}<small>${esc(n)}</small></div>`;
+const rows=(r,h,a,edit)=>r.matches.map((m,i)=>`<div class="m">${team(m.h,m.hl)}<input ${edit?`id="${edit}h${i}"`:'disabled'} type="number" min="0" max="20" inputmode="numeric" value="${h?.[i]??''}"><span>-</span><input ${edit?`id="${edit}a${i}"`:'disabled'} type="number" min="0" max="20" inputmode="numeric" value="${a?.[i]??''}">${team(m.a,m.al)}</div>`).join('');
+function read(p){const h=[],a=[];for(let i=0;i<7;i++){const x=$(p+'h'+i).value,y=$(p+'a'+i).value;if(x===''||y===''||x<0||y<0)return null;h.push(+x);a.push(+y)}return{h,a}}
+const score=(e,r)=>r.h.reduce((s,h,i)=>{const a=r.a[i];if(h==null)return s;return s+(e.h[i]===h&&e.a[i]===a?3:Math.sign(e.h[i]-e.a[i])===Math.sign(h-a)?1:0)},0);
+
+let shown='',all=[],watched,ak;
+function render(force){if(!me)return;
+ $('me').innerHTML=`${esc(me.name)} | 🪙 ${me.coins} <button onclick="auth.signOut()">خروج</button>`;
+ const r=cur(),key=JSON.stringify([r,mine,me.blocked,open(r)]);
+ if(!$('board')){$('app').innerHTML='<div id="play"></div><section id="board"></section><div id="adm"></div>';shown='';ak=null}
+ if(isAdmin&&ak!==JSON.stringify(r)){ak=JSON.stringify(r);adminUI()}
+ watch(r);
+ // لا نعيد رسم الخانات أثناء الكتابة
+ if(force||key!==shown){shown=key;let h='<section>الجولة القادمة قريباً.</section>';
+  if(r){h=`<section><h3>الجولة ${r.n%100}${r.done?' (انتهت)':''}</h3><p>${open(r)?'يغلق التوقع: '+r.close.toDate().toLocaleString('ar'):'التوقع مغلق'}</p>`;
+   if(!open(r))h+='<h4>النتائج الفعلية</h4>'+rows(r,r.h,r.a);
+   mine.forEach((e,i)=>h+=`<details><summary>توقعك ${i+1}${open(r)?'':' — '+score(e,r)+' نقطة'}</summary>${rows(r,e.h,e.a)}</details>`);
+   if(open(r)&&mine.length<3&&!me.blocked)h+=`<h4>توقع جديد (${mine.length+1} من 3)</h4>${rows(r,null,null,'p')}<button class="w" onclick="submit()">تثبيت التوقع (3 عملات)</button>`;
+   h+='</section>'}
+  $('play').innerHTML=h}
+ const best={};if(r)all.filter(e=>e.round===r.n).forEach(e=>best[e.uid]=Math.max(best[e.uid]||0,score(e,r)));
+ const last=rounds.find(x=>x.done);
+ $('board').innerHTML=(last?`<p>🏆 فائز الجولة ${last.n%100}: ${esc((last.winners||[]).join('، ')||'لا أحد')}</p>`:'')+'<h3>ترتيب هذه الجولة</h3><table><tr><th>#</th><th>اللاعب</th><th>النقاط</th><th>العملات</th></tr>'+[...users].sort((a,b)=>(best[b.id]||0)-(best[a.id]||0)).map((u,i)=>`<tr><td>${i+1}</td><td>${esc(u.name)}</td><td>${best[u.id]||0}</td><td>${u.coins}</td></tr>`).join('')+'</table>';
+ if($('who')){const v=$('who').value;$('who').innerHTML=users.map(u=>`<option value="${u.id}">${esc(u.name)} (${u.coins})${u.blocked?' موقوف':''}</option>`).join('');if(v)$('who').value=v}
+}
+function watch(r){if(!r||open(r)||watched===r.n)return;watched=r.n;
+ stop.push(db.collection('entries').where('round','==',r.n).onSnapshot(s=>{all=s.docs.map(d=>d.data());render()},()=>watched=null))}
+const submit=()=>run(async()=>{const r=cur(),p=read('p');if(!p)return alert('أكمل نتائج المباريات السبع');
+ if(me.coins<3)return alert('رصيدك لا يكفي');if(!confirm('تثبيت التوقع وخصم 3 عملات؟ لا يمكن تعديله'))return;
+ const id=`${r.n}_${U.uid}_${mine.length+1}`,b=db.batch();
+ b.update(db.doc('users/'+U.uid),{coins:FV.increment(-3),last:id});
+ b.set(db.doc('entries/'+id),{uid:U.uid,round:r.n,...p});
+ await b.commit();await loadMine()});
+
+function adminUI(){const r=cur();let f='<section><h3>لوحة المدير: جولة جديدة</h3><input class="w" id="rn" type="number" placeholder="رقم الجولة" value="'+(r?r.n+1:1)+'">';
+ for(let i=0;i<7;i++)f+=`<details><summary>المباراة ${i+1}</summary><input class="w" id="mh${i}" placeholder="صاحب الأرض"><input class="w" id="mhl${i}" placeholder="رابط شعاره (اختياري)"><input class="w" id="ma${i}" placeholder="الضيف"><input class="w" id="mal${i}" placeholder="رابط شعاره (اختياري)"><input class="w" id="mt${i}" type="datetime-local"></details>`;
+ f+='<button class="w" onclick="saveRound()">حفظ الجولة</button><small>لا تعدّل جولة بدأ فيها التوقع.</small></section>';
+ if(r&&!r.done)f+=`<section><h3>النتائج الفعلية للجولة ${r.n%100}</h3>${rows(r,null,null,'r')}<button class="w" onclick="finish()">احتساب النقاط ومنح الجائزة</button></section>`;
+ f+='<section><h3>اللاعبون</h3><select class="w" id="who"></select><input class="w" id="add" type="number" min="1" placeholder="عدد العملات المضافة"><button onclick="give()">زيادة الرصيد</button> <button onclick="block()">إيقاف / تفعيل</button></section>';
+ $('adm').innerHTML=f}
+const saveRound=()=>run(async()=>{const n=+$('rn').value;if(!n)return alert('اكتب رقم الجولة');const matches=[];
+ for(let i=0;i<7;i++){const m={h:$('mh'+i).value.trim(),a:$('ma'+i).value.trim(),hl:$('mhl'+i).value.trim(),al:$('mal'+i).value.trim(),t:new Date($('mt'+i).value).getTime()};if(!m.h||!m.a||!m.t)return alert('أكمل المباراة '+(i+1));matches.push(m)}
+ await db.doc('rounds/'+n).set({n,matches,h:Array(7).fill(null),a:Array(7).fill(null),done:false,close:new Date(Math.min(...matches.map(m=>m.t)))});alert('تم حفظ الجولة')});
+const finish=()=>run(async()=>{const r=cur(),res=read('r');if(!r||r.done)return;if(open(r))return alert('لم يبدأ أول لقاء بعد');if(!res)return alert('أدخل نتائج المباريات السبع');if(!confirm('اعتماد النتائج نهائياً؟'))return;
+ const best={};(await db.collection('entries').where('round','==',r.n).get()).forEach(d=>{const e=d.data();best[e.uid]=Math.max(best[e.uid]||0,score(e,res))});
+ const top=Math.max(0,...Object.values(best)),win=top?Object.keys(best).filter(u=>best[u]===top):[],b=db.batch();
+ win.forEach(u=>b.update(db.doc('users/'+u),{coins:FV.increment(10)}));
+ b.update(db.doc('rounds/'+r.n),{h:res.h,a:res.a,done:true,winners:users.filter(u=>win.includes(u.id)).map(u=>u.name)});
+ await b.commit();alert('تم احتساب الجولة')});
+const give=()=>run(async()=>{const n=+$('add').value;if(!Number.isInteger(n)||n<1)return alert('أدخل عدداً موجباً');await db.doc('users/'+$('who').value).update({coins:FV.increment(n)});alert('تمت الإضافة')});
+const block=()=>run(async()=>{const u=users.find(x=>x.id===$('who').value);await db.doc('users/'+u.id).update({blocked:!u.blocked})});
+setInterval(()=>me&&render(),30000);
+</script></body></html>
